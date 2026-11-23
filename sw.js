@@ -3,7 +3,7 @@
    · 지도 타일: 캐시 우선 + 백그라운드 저장, 최대 개수 제한
    업데이트할 때는 VERSION 숫자만 올리면 됩니다.
 */
-var VERSION   = 'v1';
+var VERSION   = 'v2';
 var SHELL     = 'hkd26-shell-' + VERSION;
 var TILES     = 'hkd26-tiles-' + VERSION;
 var TILE_MAX  = 1800;   // 타일 캐시 상한
@@ -13,6 +13,7 @@ var SHELL_FILES = [
   './index.html',
   './styles.css',
   './app.js',
+  './data.json',
   './leaflet.js',
   './leaflet.css',
   './manifest.webmanifest',
@@ -90,6 +91,22 @@ self.addEventListener('fetch', function (e) {
             return new Response('', { status: 504, statusText: 'offline tile' });
           });
         });
+      })
+    );
+    return;
+  }
+
+  /* 일정 데이터: 네트워크 우선 (오프라인이면 저장본) */
+  if (url.origin === self.location.origin && /\/data\.json$/.test(url.pathname)) {
+    e.respondWith(
+      fetch(req).then(function (res) {
+        if (res && res.ok) {
+          var copy = res.clone();
+          caches.open(SHELL).then(function (c) { c.put('./data.json', copy); });
+        }
+        return res;
+      }).catch(function () {
+        return caches.match('./data.json');
       })
     );
     return;

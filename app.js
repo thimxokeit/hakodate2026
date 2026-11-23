@@ -3,268 +3,90 @@
    · 맛집·명소 카테고리는 단일 선택 필터 (누르면 그 카테고리만 표시)
    · 교통 탭: 대중교통 vs 택시 비교 + 다른 플랜
    · 체크리스트 탭: localStorage로 체크 상태 저장
-   ※ 좌표는 지도 표시용 대략값입니다. 길찾기는 구글맵에서 다시 확인하세요.
+   · ✏️ 수정 기능: 고친 내용은 먼저 이 기기에 저장 → "GitHub에 올리기"로 data.json에 반영
+   ※ 일정 데이터는 data.json 에 있어요. 좌표는 지도 표시용 대략값입니다.
 */
 (function () {
 'use strict';
 
-/* 자주 쓰는 장소 좌표 */
-var P = {
-  icn:   { lat:37.4492,  lng:126.4510 },   // 인천공항 T1
-  hkd:   { lat:41.7700,  lng:140.8219 },   // 하코다테 공항
-  hotel: { lat:41.7613,  lng:140.7162 },   // Hotel enoe Hakodate (호라이초 22-15)
-  juji:  { lat:41.7656,  lng:140.7140 },   // 주지가이 정류장
-  ekimae:{ lat:41.7732,  lng:140.7273 },   // 하코다테에키마에 정류장
-  asaichi:{lat:41.7727,  lng:140.7247 },   // 하코다테 아침시장
-  daimon:{ lat:41.7724,  lng:140.7284 },   // 다이몬요코초
-  gtower:{ lat:41.7944,  lng:140.7538 },   // 고료카쿠 타워
-  gpark: { lat:41.7969,  lng:140.7570 },   // 고료카쿠 공원
-  hachi: { lat:41.7628,  lng:140.7109 },   // 하치만자카
-  church:{ lat:41.7612,  lng:140.7083 },   // 하코다테 하리스토스 정교회
-  rope:  { lat:41.7600,  lng:140.7125 },   // 로프웨이 산로쿠역
-  summit:{ lat:41.7594,  lng:140.7042 },   // 하코다테산 정상 전망대
-  renga: { lat:41.7667,  lng:140.7175 },   // 가네모리 아카렌가 창고
-  tree:  { lat:41.7674,  lng:140.7182 },   // 크리스마스 판타지 트리 (창고 앞 바다)
-  bay:   { lat:41.7678,  lng:140.7195 },   // 베이 지역
-  yuno:  { lat:41.7793,  lng:140.7896 },   // 유노카와 온천
-  trap:  { lat:41.7930,  lng:140.8290 },   // 트라피스틴 수도원
-  luckyG:{ lat:41.7895,  lng:140.7530 }    // 럭키 피에로 (고료카쿠 근처)
-};
-function at(key, o){ o.lat = P[key].lat; o.lng = P[key].lng; return o; }
+/* ---------- 저장소 · 키 ---------- */
+var DEFAULT_REPO = 'thimxokeit/hakodate2026';
+var DEFAULT_BRANCH = 'main';
+var DATA_PATH = 'data.json';
+var DRAFT_KEY = 'hkd26_draft_v1';    // 이 기기에서 고친 (아직 안 올린) 데이터
+var LAST_KEY  = 'hkd26_last_v1';     // 마지막으로 불러온 원본 (오프라인용)
+var GH_KEY    = 'hkd26_github_v1';   // GitHub 연결 설정 (토큰은 이 기기에만)
 
-var DATA = {
-  days: [
-    { id:1, color:"#1F4E79", theme:"출국 · 크리스마스 판타지", date:"12/18 (금)", iso:"2026-12-18",
-      weather:"눈 잦음 · 일몰 16시쯤 · 최저 -4°C / 최고 3°C (평년)",
-      memo:"공항에서 호텔까지는 택시가 편함", stops:[
-      at('icn',   { t:"11:00", name:"인천공항 T1 도착 · 수속 · 면세", g:"Incheon International Airport Terminal 1", cat:"이동" }),
-      at('icn',   { t:"12:00", name:"공항에서 점심", cat:"식사" }),
-      at('icn',   { t:"13:10", name:"인천(ICN) 출발 · 7C1513", cat:"이동", note:"비행 2시간 20분" }),
-      at('hkd',   { t:"15:30", name:"하코다테(HKD) 도착 · 입국", g:"Hakodate Airport", cat:"이동" }),
-      at('hotel', { t:"16:00", name:"호텔 체크인 · Hotel enoe Hakodate", g:"Hotel enoe Hakodate", cat:"이동",
-                    move:"택시 20~25분 · 3,000~4,000엔  /  셔틀버스 → 호라이초 정류장 약 30분 · 700엔",
-                    note:"호라이초 22-15 · 호라이초 정류장 바로 앞" }),
-      at('renga', { t:"17:00", name:"아카렌가 창고 산책 · 창고 상점 구경", g:"Kanemori Red Brick Warehouse", cat:"쇼핑", move:"도보 10분" }),
-      at('tree',  { t:"18:00", name:"크리스마스 판타지 — 점등 + 불꽃놀이", g:"Hakodate Christmas Fantasy", cat:"관광",
-                    note:"18:00 점등 + 불꽃놀이 · 18:30 프리미엄 레드 트리 · 스프바 (700엔)" }),
-      at('bay',   { t:"19:00", name:"저녁: 하코다테 시오라멘", cat:"식사", note:"맛집 탭 '식사' 참고" }),
-      at('bay',   { t:"20:00", name:"베이 지역 야경 산책 · 20:30 레드 트리", cat:"관광" }),
-      at('hotel', { t:"21:00", name:"숙소 복귀 · 휴식", cat:"휴식", move:"도보 10분" }),
-      at('hotel', { alt:true, t:"", name:"눈이 많이 오면", cat:"쇼핑", note:"크리스마스 판타지는 짧게 보고 창고 안에서 쇼핑 · 저녁" })
-    ]},
-    { id:2, color:"#2C6E8F", theme:"하코다테 종일 · 야경", date:"12/19 (토)", iso:"2026-12-19",
-      weather:"눈 잦음 · 일몰 16시쯤 · 최저 -4°C / 최고 3°C (평년)",
-      memo:"토요일 흐리면 로프웨이를 금요일 17시로 당기기", stops:[
-      at('hotel',  { t:"08:00", name:"기상 · 주지가이 정류장으로", cat:"이동", note:"정류장까지 도보 5분 · 전차 3번 넘게 타면 1일권이 이득" }),
-      at('asaichi',{ t:"09:00", name:"하코다테 아침시장 · 덮밥", g:"Hakodate Morning Market", cat:"식사",
-                     move:"주지가이 → 전차 → 하코다테에키마에 약 5분 · 200~260엔  /  택시 5분 · 1,000엔 안팎",
-                     note:"연어 · 이쿠라 · 참치 덮밥" }),
-      at('gtower', { t:"10:00", name:"고료카쿠 타워 전망대", g:"Goryokaku Tower", cat:"관광",
-                     move:"하코다테에키마에 → 전차 → 고료카쿠코엔마에 → 도보 10분 (약 25분)  /  택시 10분 · 1,500엔 안팎",
-                     note:"눈 덮인 별 모양 성곽" }),
-      at('gpark',  { t:"11:00", name:"고료카쿠 공원 산책", g:"Goryokaku Park", cat:"관광" }),
-      at('luckyG', { t:"12:00", name:"점심: 럭키 피에로 버거 또는 근처 카페", g:"Lucky Pierrot Goryokaku", cat:"식사" }),
-      at('hachi',  { t:"13:00", name:"하치만자카 언덕", g:"Hachimanzaka Slope", cat:"관광",
-                     move:"고료카쿠코엔마에 → 전차 → 주지가이 약 20분  /  택시 15분 · 1,500~2,000엔" }),
-      at('church', { t:"14:00", name:"모토마치 교회들 산책 · 카페에서 쉬기", g:"Hakodate Orthodox Church", cat:"관광" }),
-      at('rope',   { t:"15:30", name:"하코다테산 로프웨이 탑승", g:"Mount Hakodate Ropeway", cat:"관광", note:"호텔에서 도보 10분" }),
-      at('summit', { t:"16:00", name:"정상에서 일몰 → 야경", g:"Mount Hakodate Observatory", cat:"관광", note:"핫팩 필수" }),
-      at('hotel',  { t:"17:00", name:"하산 · 숙소에서 잠깐 휴식", cat:"휴식" }),
-      at('daimon', { t:"18:00", name:"저녁: 다이몬요코초 (포장마차 골목)", g:"Daimon Yokocho", cat:"식사",
-                     move:"도보 15~20분 또는 전차 (주지가이 → 하코다테에키마에)  /  택시 5분" }),
-      at('bay',    { t:"19:00", name:"베이 지역 바 또는 로컬 맥주집 · 트리 구경", cat:"나이트라이프" }),
-      at('hotel',  { t:"20:00", name:"숙소 복귀 · 휴식", cat:"휴식" }),
-      at('renga',  { alt:true, t:"", name:"날씨 흐리면: 가네모리 창고 · 카페", cat:"쇼핑", note:"로프웨이는 금요일 17시로 당기기" }),
-      at('yuno',   { alt:true, t:"", name:"저녁 유노카와 온천 (대중교통 플랜)", g:"Yunokawa Onsen", cat:"휴식", note:"하산 → 주지가이 → 전차 2계통 약 30분 · 료칸 당일 입욕 + 저녁" })
-    ]},
-    { id:3, color:"#5B4E8C", theme:"온천 · 귀국", date:"12/20 (일)", iso:"2026-12-20",
-      weather:"눈 잦음 · 일몰 16시쯤 · 최저 -4°C / 최고 3°C (평년)",
-      memo:"길이 얼어 있으니 미끄럼 방지 신발 · 아이젠 챙기기", stops:[
-      at('hotel', { t:"08:00", name:"느긋한 아침 · 호텔 조식 또는 근처 카페", cat:"식사", note:"호텔 조식 1인 2,800엔" }),
-      at('hotel', { t:"10:00", name:"짐 정리 · 체크아웃", cat:"이동", note:"11:00까지" }),
-      at('yuno',  { t:"11:00", name:"유노카와 온천으로 이동", g:"Yunokawa Onsen", cat:"이동",
-                    move:"택시 약 20분 · 2,500~3,000엔  /  전차 2계통 약 30분 · 200~260엔 (짐 들고)" }),
-      at('yuno',  { t:"12:00", name:"점심: 유노카와 근처", cat:"식사" }),
-      at('yuno',  { t:"13:00", name:"료칸 당일 입욕 (노천탕)", cat:"휴식" }),
-      at('yuno',  { t:"14:00", name:"온천 · 휴식", cat:"휴식" }),
-      at('hkd',   { t:"15:00", name:"공항 이동 · 수속", g:"Hakodate Airport", cat:"이동",
-                    move:"택시 약 10분 · 1,500~2,000엔  /  노선버스 96계통 10분 남짓 (배차 적음)" }),
-      at('hkd',   { t:"16:30", name:"하코다테(HKD) 출발 · 7C1514", cat:"이동", note:"비행 3시간" }),
-      at('icn',   { t:"19:30", name:"인천 T1 도착", g:"Incheon International Airport Terminal 1", cat:"이동" }),
-      at('trap',  { alt:true, t:"", name:"트라피스틴 수도원 (택시 플랜)", g:"Trappistine Convent Hakodate", cat:"관광", note:"체크아웃 후 택시 약 30분 · 눈 덮인 정원 · 소프트아이스크림 · 겨울 운영시간 미리 확인" }),
-      at('asaichi',{ alt:true, t:"", name:"오전에 아침시장 한 번 더", cat:"식사", note:"짐은 하코다테역 코인락커" })
-    ]}
-  ],
+function lsGet(k){ try { return JSON.parse(localStorage.getItem(k)); } catch(e){ return null; } }
+function lsSet(k,v){ try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch(e){ return false; } }
+function lsDel(k){ try { localStorage.removeItem(k); } catch(e){} }
 
-  /* 교통 비교 (구글시트 '교통' 탭) */
-  transit: {
-    note:"요금은 대략적인 추정 (대중교통은 1인, 택시는 1대 기준)",
-    routes: [
-      { d:"12/18(금)", r:"하코다테 공항 → 호텔",
-        pub:"공항 셔틀버스 (하코다테 데이산 버스) → 호라이초 정류장 하차, 호텔 바로 앞\n약 30분 · 1인 700엔 (현금 또는 터치 결제)\n셔틀은 국내선 시간에 맞춰 다니니 도착 후 다음 차 시간 확인",
-        taxi:"공항 택시 승강장 → 호텔\n20~25분 · 3,000~4,000엔" },
-      { d:"12/19(토)", r:"호텔 → 하코다테 아침시장",
-        pub:"주지가이 정류장 (도보 5분) → 전차 → 하코다테에키마에 하차\n약 5분 · 200~260엔", taxi:"약 5분 · 1,000엔 안팎" },
-      { d:"12/19(토)", r:"아침시장 → 고료카쿠",
-        pub:"하코다테에키마에 → 전차 → 고료카쿠코엔마에 하차 → 도보 10분\n약 25분 · 200~260엔", taxi:"약 10분 · 1,500엔 안팎" },
-      { d:"12/19(토)", r:"고료카쿠 → 하치만자카 · 모토마치",
-        pub:"고료카쿠코엔마에 → 전차 → 주지가이 하차 → 도보\n약 20분 · 200~260엔", taxi:"약 15분 · 1,500~2,000엔" },
-      { d:"12/19(토)", r:"호텔 ↔ 로프웨이 · 베이 지역", pub:"도보 10분", taxi:"도보 10분 (택시 필요 없음)" },
-      { d:"12/19(토)", r:"베이 지역 ↔ 다이몬요코초",
-        pub:"도보 15~20분 또는 전차 (주지가이 ↔ 하코다테에키마에)", taxi:"약 5분 · 1,000엔 안팎" },
-      { d:"12/20(일)", r:"호텔 → 유노카와 온천",
-        pub:"주지가이 정류장 → 전차 2계통 → 유노카와온센 하차\n약 30분 · 200~260엔 · 짐 들고 타야 함", taxi:"약 20분 · 2,500~3,000엔" },
-      { d:"12/20(일)", r:"유노카와 온천 → 하코다테 공항",
-        pub:"노선버스 96계통 (하코다테 버스) · 10분 남짓 · 운임 저렴\n배차가 적어서 시간표 미리 확인 필요 (일요일엔 공항 셔틀 운행 안 함)", taxi:"약 10분 · 1,500~2,000엔" }
-    ],
-    total:{ pub:"1인 약 2,000~2,500엔", taxi:"1대 약 1만~1만 4천 엔 (둘이 나누면 1인 5,000~7,000엔)" },
-    tip:{ pub:"토요일처럼 전차를 3번 넘게 타는 날은 전차 1일권이 이득일 수 있음", taxi:"택시 카드 결제 여부가 차마다 다르니 엔화 현금 조금 챙기기" }
-  },
+function ghCfg(){
+  var c = lsGet(GH_KEY) || {};
+  return { repo: c.repo || DEFAULT_REPO, branch: c.branch || DEFAULT_BRANCH, token: c.token || '' };
+}
+function ghHeaders(cfg, extra){
+  var h = { 'Accept':'application/vnd.github+json' };
+  if (cfg.token) h['Authorization'] = 'Bearer ' + cfg.token;
+  if (extra) for (var k in extra) h[k] = extra[k];
+  return h;
+}
+function ghApi(cfg){ return 'https://api.github.com/repos/' + cfg.repo + '/contents/' + DATA_PATH; }
+function b64encode(text){ return btoa(unescape(encodeURIComponent(text))); }
+function b64decode(b64){ return decodeURIComponent(escape(atob(String(b64).replace(/\s/g,'')))); }
 
-  /* 다른 플랜 (구글시트 '대중교통 플랜' · '택시 플랜' 탭) */
-  plans: [
-    { name:"🚋 대중교통 플랜", sub:"셔틀버스 + 노면전차 + 도보", days:[
-      { title:"12/18(금) 셔틀버스로 시내 · 크리스마스 판타지", rows:[
-        ["11:00","인천공항 T1 도착 · 수속 · 면세"],["12:00","공항에서 점심"],
-        ["13:00","13:10 인천(ICN) 출발 (7C1513, 2시간 20분)"],["15:00","15:30 하코다테(HKD) 도착 · 입국"],
-        ["16:00","공항 셔틀버스 → 호라이초 정류장 (약 30분, 700엔) · 호텔 체크인"],
-        ["17:00","아카렌가 창고로 산책 (도보 10분) · 창고 상점 구경"],
-        ["18:00","크리스마스 판타지: 18:00 점등 + 불꽃놀이 · 18:30 프리미엄 레드 트리 · 스프바 (700엔)"],
-        ["19:00","저녁: 하코다테 시오라멘"],["20:00","베이 지역 야경 산책"],["21:00","숙소 복귀 · 휴식"]],
-        alt:["셔틀 시간이 안 맞으면: 노선버스 96계통으로 하코다테역 (약 35분) → 전차로 주지가이. 짐 많으면 이 구간만 택시 (20~25분)",
-             "눈이 많이 오면: 크리스마스 판타지는 짧게 보고 창고 안에서 쇼핑 · 저녁"] },
-      { title:"12/19(토) 전차 1일권 · 저녁 유노카와 온천", rows:[
-        ["08:00","주지가이 정류장 (도보 5분) → 전차 → 하코다테에키마에 (5분) · 전차 1일권 구입 추천"],
-        ["09:00","하코다테 아침시장 · 덮밥 (연어 · 이쿠라 · 참치)"],
-        ["10:00","하코다테에키마에 → 전차 → 고료카쿠코엔마에 → 도보 10분 · 고료카쿠 타워 전망대"],
-        ["11:00","고료카쿠 공원 산책"],["12:00","점심: 럭키 피에로 (고료카쿠 근처 지점)"],
-        ["13:00","고료카쿠코엔마에 → 전차 → 주지가이 · 하치만자카 언덕"],
-        ["14:00","모토마치 교회들 산책 · 카페에서 쉬기"],
-        ["15:00","15:30 하코다테산 로프웨이 탑승 (호텔에서 도보 10분)"],
-        ["16:00","정상에서 일몰 → 야경 (핫팩 필수)"],
-        ["17:00","하산 → 주지가이 → 전차 2계통 → 유노카와온센 (약 30분)"],
-        ["18:00","유노카와 료칸 당일 입욕 (노천탕)"],["19:00","저녁: 유노카와 근처"],
-        ["20:00","유노카와온센 → 전차 → 주지가이 (약 30분)"],["21:00","숙소 복귀 · 휴식"]],
-        alt:["날씨 흐리면: 로프웨이를 금요일 17시로 당기고, 토요일 오후는 가네모리 창고 · 카페",
-             "온천 대신: 다이몬요코초 (하코다테역 앞 포장마차 골목) 저녁 → 베이 지역 바",
-             "고료카쿠를 줄이고 싶으면: 오전 아침시장 → 바로 모토마치로 와서 카페 · 산책을 길게"] },
-      { title:"12/20(일) 오전 시내 · 버스로 공항", rows:[
-        ["08:00","호텔 조식 또는 근처 카페"],["09:00","모토마치 · 베이 지역 아침 산책 (눈 온 다음 날 아침이 예쁨)"],
-        ["10:00","짐 정리 · 체크아웃 (11:00까지)"],["11:00","주지가이 → 전차 → 하코다테에키마에 (짐 들고 이동)"],
-        ["12:00","점심: 하코다테역 주변 · 하세가와 스토어 야키토리 벤또도 가능"],
-        ["13:00","하코다테역 앞 → 노선버스 96계통 → 공항 (약 35분, 유노카와 경유) · 시간표 미리 확인"],
-        ["14:00","공항 도착 · 수속"],["15:00","면세 · 쉬기"],
-        ["16:00","16:30 하코다테(HKD) 출발 (7C1514, 3시간)"],["19:00","19:30 인천 T1 도착"]],
-        alt:["버스 시간이 안 맞으면: 하코다테역에서 택시로 공항 (약 20분)",
-             "오전에 아침시장 한 번 더 (전차로 하코다테에키마에, 짐은 역 코인락커)",
-             "온천을 일요일에 하고 싶으면: 전차로 유노카와 → 온천 → 노선버스 96계통으로 공항 (10분 남짓, 배차 적음)"] }
-    ]},
-    { name:"🚕 택시 플랜", sub:"먼 구간은 택시, 가까운 곳은 도보", days:[
-      { title:"12/18(금) 택시로 호텔 · 크리스마스 판타지", rows:[
-        ["11:00","인천공항 T1 도착 · 수속 · 면세"],["12:00","공항에서 점심"],
-        ["13:00","13:10 인천(ICN) 출발 (7C1513, 2시간 20분)"],["15:00","15:30 하코다테(HKD) 도착 · 입국"],
-        ["16:00","택시로 호텔 (20~25분, 3,000~4,000엔) · 체크인"],
-        ["17:00","아카렌가 창고로 산책 (도보 10분) · 창고 상점 구경"],
-        ["18:00","크리스마스 판타지: 18:00 점등 + 불꽃놀이 · 18:30 프리미엄 레드 트리 · 스프바 (700엔)"],
-        ["19:00","저녁: 하코다테 시오라멘"],["20:00","베이 지역 야경 산책"],["21:00","숙소 복귀 · 휴식"]],
-        alt:["택시 줄이 길면: 공항 셔틀버스 → 호라이초 정류장 (약 30분, 700엔)",
-             "눈이 많이 오면: 크리스마스 판타지는 짧게 보고 창고 안에서 쇼핑 · 저녁"] },
-      { title:"12/19(토) 하코다테 종일 · 다이몬요코초", rows:[
-        ["08:00","택시로 하코다테 아침시장 (약 5분, 1,000엔 안팎)"],
-        ["09:00","하코다테 아침시장 · 덮밥 (연어 · 이쿠라 · 참치)"],
-        ["10:00","택시로 고료카쿠 타워 (약 10분, 1,500엔 안팎) · 고료카쿠 타워 전망대"],
-        ["11:00","고료카쿠 공원 산책"],["12:00","점심: 럭키 피에로 (고료카쿠 근처 지점)"],
-        ["13:00","택시로 하치만자카 언덕 (약 15분, 1,500~2,000엔)"],
-        ["14:00","모토마치 교회들 산책 · 카페에서 쉬기"],
-        ["15:00","15:30 하코다테산 로프웨이 탑승 (호텔에서 도보 10분)"],
-        ["16:00","정상에서 일몰 → 야경 (핫팩 필수)"],["17:00","하산 · 숙소에서 잠깐 휴식"],
-        ["18:00","택시로 다이몬요코초 (약 5분) · 포장마차 골목에서 저녁"],["19:00","다이몬요코초에서 한 집 더"],
-        ["20:00","택시로 베이 지역 → 바 또는 로컬 맥주집 · 오가며 트리 구경"],["21:00","숙소까지 도보 10분"]],
-        alt:["날씨 흐리면: 로프웨이를 금요일 17시로 당기고, 토요일 오후는 가네모리 창고 · 카페",
-             "온천을 토요일로 옮기려면: 로프웨이 후 택시로 유노카와 (약 20분) → 온천 · 저녁 → 택시로 복귀",
-             "다이몬요코초 대신: 베이 지역 식당에서 저녁 → 숙소에서 일찍 쉬기"] },
-      { title:"12/20(일) 수도원 · 온천 · 귀국", rows:[
-        ["08:00","호텔 조식 또는 근처 카페"],["09:00","짐 정리 · 체크아웃"],
-        ["10:00","택시로 트라피스틴 수도원 (약 30분) · 겨울 운영시간 미리 확인"],
-        ["11:00","트라피스틴 수도원 · 눈 덮인 정원 산책 · 소프트아이스크림"],
-        ["12:00","택시로 유노카와 온천 (10~15분) · 점심"],["13:00","료칸 당일 입욕 (노천탕)"],
-        ["14:00","온천 · 휴식 · 머리 말리기"],["15:00","택시로 공항 (약 10분, 1,500~2,000엔) · 수속"],
-        ["16:00","16:30 하코다테(HKD) 출발 (7C1514, 3시간)"],["19:00","19:30 인천 T1 도착"]],
-        alt:["수도원이 쉬거나 눈이 너무 많이 오면: 수도원 빼고 모토마치 카페에서 느긋하게 → 유노카와",
-             "귀국날 온천이 번거로우면: 온천 대신 유노카와 족욕 + 카페, 또는 호텔 근처 카페 후 택시로 바로 공항",
-             "시간이 남으면: 공항 가기 전 유노카와 근처 카페 · 기념품 구경"] }
-    ]}
-  ],
+/* git blob sha — GitHub가 파일마다 매기는 sha와 같은 값 */
+function blobSha(text){
+  if (!(window.crypto && crypto.subtle && window.TextEncoder)) return Promise.resolve(null);
+  var body = new TextEncoder().encode(text);
+  var head = new TextEncoder().encode('blob ' + body.length + '\0');
+  var all = new Uint8Array(head.length + body.length);
+  all.set(head, 0); all.set(body, head.length);
+  return crypto.subtle.digest('SHA-1', all).then(function(buf){
+    return Array.prototype.map.call(new Uint8Array(buf), function(b){ return ('0'+b.toString(16)).slice(-2); }).join('');
+  }).catch(function(){ return null; });
+}
 
-  /* 맛집 · 명소 — 영업시간·평점은 이름을 눌러 구글맵에서 확인 */
-  food: [
-    at('asaichi',{ n:"하코다테 아침시장", g:"Hakodate Morning Market", c:"식사", m:"하코다테역 바로 옆 · 해산물 덮밥(연어·이쿠라·참치·성게) 가게 밀집 · 아침 일찍 갈수록 좋음" }),
-    { n:"기쿠요 식당 본점", g:"Kikuyo Shokudo Honten Hakodate", c:"식사", lat:41.7731, lng:140.7249, m:"아침시장 안 · 원조 '도모에동'(성게·이쿠라·가리비) 덮밥으로 유명 · 대기 있음" },
-    at('daimon',{ n:"다이몬요코초", g:"Daimon Yokocho", c:"식사", m:"하코다테역 앞 포장마차 골목 · 작은 가게 20여 곳 · 2차로 한 집 더 가기 좋음" }),
-    { n:"아지사이 본점 (시오라멘)", g:"Hakodate Mentyubou Ajisai Honten", c:"식사", lat:41.7935, lng:140.7531, m:"하코다테 시오라멘 대표 가게 · 고료카쿠 타워 근처" },
-    at('luckyG',{ n:"럭키 피에로 (고료카쿠 근처)", g:"Lucky Pierrot Goryokaku", c:"식사", m:"하코다테 로컬 버거 체인 · 차이니즈 치킨 버거가 대표 메뉴" }),
-    { n:"럭키 피에로 베이에리어 본점", g:"Lucky Pierrot Bay Area Honten", c:"식사", lat:41.7669, lng:140.7167, m:"아카렌가 창고 근처 · 숙소에서 도보권" },
-    { n:"하세가와 스토어 베이에리어점", g:"Hasegawa Store Bay Area", c:"간식", lat:41.7672, lng:140.7160, m:"하코다테 편의점 · 명물 '야키토리 벤또'(사실은 돼지고기 꼬치)" },
-    { n:"하코다테 비어", g:"Hakodate Beer", c:"나이트라이프", lat:41.7701, lng:140.7222, m:"베이 지역 로컬 맥주집 · 하코다테 지역 맥주" },
-    at('renga', { n:"가네모리 아카렌가 창고", g:"Kanemori Red Brick Warehouse", c:"쇼핑", m:"베이 지역 붉은 벽돌 창고 상점가 · 눈·비 피하기 좋음 · 크리스마스 판타지 회장 바로 앞" }),
-    at('tree',  { n:"하코다테 크리스마스 판타지", g:"Hakodate Christmas Fantasy", c:"관광", m:"12월 한정 · 바다 위 대형 트리 · 18:00 점등 + 불꽃놀이 · 스프바 (700엔)" }),
-    at('gtower',{ n:"고료카쿠 타워", g:"Goryokaku Tower", c:"관광", m:"전망대에서 눈 덮인 별 모양 성곽 조망" }),
-    at('gpark', { n:"고료카쿠 공원", g:"Goryokaku Park", c:"관광", m:"별 모양 서양식 성곽 · 하코다테 부교소 복원 건물" }),
-    at('gpark', { n:"고료카쿠 호시노유메 (별의 꿈)", g:"Goryokaku Park", c:"관광", m:"겨울 일루미네이션 · 해자를 따라 전구를 둘러 별 모양 성곽이 빛남 · 고료카쿠 타워 전망대에서 감상 · 점등 기간·시간 확인" }),
-    at('hachi', { n:"하치만자카", g:"Hachimanzaka Slope", c:"관광", m:"항구까지 곧게 뻗은 언덕길 · 하코다테 대표 포토 스폿" }),
-    at('church',{ n:"하코다테 하리스토스 정교회", g:"Hakodate Orthodox Church", c:"관광", m:"모토마치 교회 거리 · 근처에 가톨릭 모토마치 교회 · 성공회 교회" }),
-    at('rope',  { n:"하코다테산 로프웨이", g:"Mount Hakodate Ropeway", c:"관광", m:"호텔에서 도보 10분 · 일몰 30분 전쯤 타면 일몰+야경 모두 감상 · 강풍 시 운휴" }),
-    at('yuno',  { n:"유노카와 온천", g:"Yunokawa Onsen", c:"휴식", m:"공항에서 차로 10분 남짓 · 료칸 당일 입욕(노천탕) · 무료 족욕장" }),
-    at('trap',  { n:"트라피스틴 수도원", g:"Trappistine Convent Hakodate", c:"관광", m:"정원 산책 · 소프트아이스크림 · 겨울 운영시간 미리 확인" })
-  ],
+/* ---------- 데이터 불러오기: GitHub(최신) → 사이트 data.json → 마지막 저장본 ---------- */
+function loadFromGitHub(){
+  var cfg = ghCfg();
+  return fetch(ghApi(cfg) + '?ref=' + encodeURIComponent(cfg.branch) + '&t=' + Date.now(),
+               { headers: ghHeaders(cfg), cache:'no-store' })
+    .then(function(r){ if (!r.ok) throw new Error('gh ' + r.status); return r.json(); })
+    .then(function(j){ return { data: JSON.parse(b64decode(j.content)), sha: j.sha, source:'github' }; });
+}
+function loadFromSite(){
+  return fetch(DATA_PATH, { cache:'no-store' })
+    .then(function(r){ if (!r.ok) throw new Error('site ' + r.status); return r.text(); })
+    .then(function(text){
+      return blobSha(text).then(function(sha){ return { data: JSON.parse(text), sha: sha, source:'site' }; });
+    });
+}
+function loadData(){
+  var p = navigator.onLine ? loadFromGitHub().catch(loadFromSite) : loadFromSite();
+  return p.then(function(res){
+    lsSet(LAST_KEY, { data: res.data, sha: res.sha });
+    return res;
+  }).catch(function(){
+    var last = lsGet(LAST_KEY);
+    if (last && last.data) return { data: last.data, sha: last.sha, source:'offline' };
+    throw new Error('no data');
+  });
+}
 
-  checklist: [
-    { cat:"예약 · 티켓", items:[
-      { id:"t1", text:"항공권 확인 (7C1513 12/18 13:10 · 7C1514 12/20 16:30)" },
-      { id:"t2", text:"항공권 온라인 체크인", note:"인천·하코다테 각 구간" },
-      { id:"t3", text:"Hotel enoe Hakodate 예약 확인", note:"호라이초 22-15 · 체크아웃 11:00" },
-      { id:"t4", text:"여행자보험 가입 확인" },
-      { id:"t5", text:"Visit Japan Web 입국 정보 등록 (QR 캡처)" },
-      { id:"t6", text:"엔화 현금 준비", note:"택시는 카드 결제 여부가 차마다 다름" }
-    ]},
-    { cat:"날씨 · 현지정보 (출발 전)", items:[
-      { id:"w1", text:"하코다테 날씨 · 적설 예보 확인", note:"토요일 흐리면 로프웨이를 금요일 17시로" },
-      { id:"w2", text:"크리스마스 판타지 점등 · 불꽃놀이 시간 재확인" },
-      { id:"w3", text:"공항 셔틀버스 시간표 확인", note:"일요일엔 공항 셔틀 운행 안 함" },
-      { id:"w4", text:"노선버스 96계통 시간표 확인", note:"배차 적음" },
-      { id:"w5", text:"유노카와 료칸 당일 입욕 시간 · 요금 확인" },
-      { id:"w6", text:"트라피스틴 수도원 겨울 운영시간 확인 (택시 플랜)" }
-    ]},
-    { cat:"짐 챙기기 · 방한", items:[
-      { id:"p1", text:"히트텍/기모 이너 상의·하의" },
-      { id:"p2", text:"방수 패딩 · 아우터" },
-      { id:"p3", text:"방한장갑, 넥워머, 비니" },
-      { id:"p4", text:"핫팩 넉넉히", note:"로프웨이 야경 필수" },
-      { id:"p5", text:"두꺼운 울 양말" }
-    ]},
-    { cat:"짐 챙기기 · 신발", items:[
-      { id:"s1", text:"미끄럼 방지 신발 (방수)", note:"언덕길 · 빙판 주의" },
-      { id:"s2", text:"휴대용 아이젠" }
-    ]},
-    { cat:"짐 챙기기 · 전자기기", items:[
-      { id:"e1", text:"보조배터리", note:"추위에 배터리 빨리 닳음" },
-      { id:"e2", text:"일본용 돼지코 어댑터 (11자형)" },
-      { id:"e3", text:"카메라 + 여분 배터리" }
-    ]},
-    { cat:"짐 챙기기 · 서류/기타", items:[
-      { id:"d1", text:"여권 (유효기간 확인)" },
-      { id:"d2", text:"예약 바우처 캡처" },
-      { id:"d3", text:"립밤, 핸드크림 (건조)" },
-      { id:"d4", text:"상비약" },
-      { id:"d5", text:"온천용 작은 수건 · 머리끈" }
-    ]},
-    { cat:"귀국 당일 (12/20)", items:[
-      { id:"o1", text:"11:00 체크아웃" },
-      { id:"o2", text:"16:30 출발 · 15:00쯤 공항 도착" },
-      { id:"o3", text:"온천 후 머리 말리고 출발" }
-    ]}
-  ]
-};
+loadData().then(function(res){
+  var draft = lsGet(DRAFT_KEY);
+  var meta = { sha: res.sha, source: res.source };
+  runApp(draft && draft.data ? draft.data : res.data, meta);
+}).catch(function(){
+  var draft = lsGet(DRAFT_KEY);
+  if (draft && draft.data) { runApp(draft.data, { sha:null, source:'offline' }); return; }
+  document.getElementById('main').innerHTML =
+    "<div class='empty' style='padding:40px 20px'>일정 데이터를 불러오지 못했어요.<br>인터넷에 연결한 뒤 다시 열어주세요.</div>";
+});
+
+function runApp(DATA, META){
+
 var DAYS = DATA.days, FOOD = DATA.food, CHECKLIST = DATA.checklist;
 
 var CAT_COLOR  = {"이동":"#4E6E8A","카페":"#9A7635","빵집":"#A8703F","관광":"#2F7566","오로라":"#4B3F91",
@@ -390,7 +212,7 @@ function stopHTML(s, i, day, label){
            "<div class='bd'>" +
              "<div class='tm'>" +
                (s.alt ? "<span class='altlabel sublabel'>대안</span> " : "") +
-               esc(s.alt ? s.cat : s.t + " · " + s.cat) +
+               esc(s.alt || !s.t ? s.cat : s.t + " · " + s.cat) +
              "</div>" +
              "<div class='nm'>" + esc(s.name) + "</div>" +
              (placeName(s) ? "<div class='pl'>" + esc(s.g) + "</div>" : "") +
@@ -411,7 +233,9 @@ function renderPlan(){
           "</div>";
   var LB = stopLabels(d);
   d.stops.forEach(function(s,i){ h += stopHTML(s,i,d,LB[i]); });
+  if (!d.stops.length) h += "<div class='empty'>아직 일정이 없어요.</div>";
   $('planBody').innerHTML = h;
+  if (EDIT) decoratePlan();
 }
 
 /* ================= 맛집 탭 (단일 선택 필터) ================= */
@@ -454,11 +278,11 @@ function renderChips(){
 
 function renderFoodList(){
   var list = selectedCat === 'all' ? FOOD : FOOD.filter(function(f){ return f.c === selectedCat; });
-  if(!list.length){ $('foodBody').innerHTML = "<div class='empty'>해당 분류가 없어요.</div>"; return; }
+  if(!list.length){ $('foodBody').innerHTML = "<div class='empty'>해당 분류가 없어요.</div>"; if (EDIT) decorateFood(); return; }
   var h = "";
   list.forEach(function(f){
     var col = FOOD_COLOR[f.c] || "#666";
-    h += "<div class='fcard'><div class='r1'>" +
+    h += "<div class='fcard' data-idx='" + FOOD.indexOf(f) + "'><div class='r1'>" +
            "<span class='cat' style='background:" + col + "'>" + esc(f.c) + "</span>" +
            "<a class='nm nmlink' href='" + gplace(f) + "' target='_blank' rel='noopener'>" + esc(displayName(f)) + "</a>" +
            (f.r ? "<span class='rt'>★ " + f.r + "</span>" : "") +
@@ -469,6 +293,7 @@ function renderFoodList(){
          "</div>";
   });
   $('foodBody').innerHTML = h;
+  if (EDIT) decorateFood();
 }
 
 /* ================= 체크리스트 탭 ================= */
@@ -544,8 +369,10 @@ function renderChecklist(){
     });
   });
   $('checkBody').innerHTML = h;
+  if (EDIT) decorateChecklist();
   Array.prototype.forEach.call($('checkBody').querySelectorAll('.ckitem'), function(row){
     row.addEventListener('click', function(){
+      if (EDIT){ editCheck(row.dataset.id); return; }
       var id = row.dataset.id;
       checkState[id] = !checkState[id];
       saveCheckState(checkState);
@@ -647,6 +474,7 @@ function fitDay(){
   var pts = d.stops.filter(function(s){ return !s.alt; })
                    .map(function(s){ return [s.lat,s.lng]; });
   if (!pts.length) pts = d.stops.map(function(s){ return [s.lat,s.lng]; });
+  if (!pts.length) return;
   var pad = $('sheet').classList.contains('open')
             ? Math.round(window.innerHeight * 0.72)
             : sheetPeekPx();
@@ -801,7 +629,9 @@ function prefetchTiles(){
 
 /* ================= 화면 전환 ================= */
 var VIEWS = { map:'view-map', plan:'view-plan', food:'view-food', move:'view-move', check:'view-check' };
+var curView = 'map';
 function show(v){
+  curView = v;
   Object.keys(VIEWS).forEach(function(k){ $(VIEWS[k]).hidden = (k !== v); });
   Array.prototype.forEach.call(document.querySelectorAll('.tab'), function(t){
     var on = t.dataset.v === v;
@@ -873,6 +703,500 @@ window.addEventListener('resize', function(){
   if (map) setTimeout(function(){ map.invalidateSize(); }, 120);
 });
 
+/* ================= ✏️ 수정 기능 =================
+   · 수정 모드에서 일정·맛집·체크 항목을 누르면 편집 창이 열림
+   · 저장하면 바로 이 기기(localStorage)에 보관 → 앱을 껐다 켜도 유지
+   · "GitHub에 올리기"를 누르면 저장소의 data.json이 바뀌어 다른 기기에도 반영
+*/
+var EDIT = false;
+
+function escA(s){ return esc(s).replace(/"/g,"&quot;").replace(/'/g,"&#39;"); }
+function hasDraft(){ var d = lsGet(DRAFT_KEY); return !!(d && d.data); }
+
+function saveDraft(){
+  var d = lsGet(DRAFT_KEY);
+  var baseSha = (d && d.data) ? d.baseSha : META.sha;
+  if (!lsSet(DRAFT_KEY, { data: DATA, baseSha: baseSha, ts: Date.now() })){
+    alert("이 기기에 저장하지 못했어요. (브라우저 저장공간 · 시크릿 모드 확인)");
+  }
+  updateEditBar();
+}
+function refreshAll(){
+  renderPlan(); renderChips(); renderFoodList(); renderTransit(); renderChecklist(); updateCheckProg();
+  if (mapReady){ rebuildMapDaybar(); drawDay(false); if (foodOn) drawFood(); }
+}
+function commit(){ saveDraft(); refreshAll(); }
+
+/* ---------- 상단 수정 바 ---------- */
+function updateEditBar(){
+  var draft = lsGet(DRAFT_KEY), has = !!(draft && draft.data);
+  var bar = $('editbar');
+  bar.hidden = !(EDIT || has);
+  $('btnEdit').classList.toggle('on', EDIT);
+  $('btnEdDone').hidden = !EDIT;
+  $('btnPush').hidden = !has;
+  var t;
+  if (has){
+    t = "📝 이 기기에만 저장된 수정이 있어요 · 아직 GitHub 미반영";
+    if (META.sha && draft.baseSha && draft.baseSha !== META.sha) t += " · ⚠️ 그 사이 원본이 바뀌었어요";
+  } else {
+    t = "✏️ 수정 모드 · 항목을 누르면 고칠 수 있어요";
+  }
+  $('ebText').textContent = t;
+  if (map) setTimeout(function(){ map.invalidateSize(); }, 60);
+}
+
+function setEdit(on){
+  EDIT = on;
+  document.body.classList.toggle('editing', on);
+  if (on && curView === 'map') show('plan');
+  refreshAll();
+  updateEditBar();
+}
+
+/* ---------- 편집 창 (모달) ---------- */
+var formState = null;
+
+function locStr(o){ return (o && o.lat != null) ? (+o.lat).toFixed(6) + ", " + (+o.lng).toFixed(6) : ""; }
+function parseLoc(s){
+  var m = /(-?\d{1,3}\.\d+)\s*,\s*(-?\d{1,3}\.\d+)/.exec(String(s || ""));
+  if (!m) return null;
+  var lat = parseFloat(m[1]), lng = parseFloat(m[2]);
+  if (Math.abs(lat) > 90 || Math.abs(lng) > 180) return null;
+  return { lat: lat, lng: lng };
+}
+
+function openModal(title, bodyHTML, footHTML){
+  $('mTitle').textContent = title;
+  $('mBody').innerHTML = bodyHTML;
+  $('mFoot').innerHTML = footHTML || "";
+  $('modal').hidden = false;
+  document.body.classList.add('modal-open');
+}
+function closeModal(){
+  $('modal').hidden = true;
+  document.body.classList.remove('modal-open');
+}
+$('mClose').addEventListener('click', closeModal);
+$('modal').addEventListener('click', function(e){ if (e.target === this) closeModal(); });
+
+/* fields: [{k, label, type:'text'|'textarea'|'select'|'check'|'loc', opts, ph, help}] */
+function openForm(title, fields, values, onSave, extra){
+  formState = { title:title, fields:fields, onSave:onSave, extra:extra || [], view:curView };
+  var h = "";
+  fields.forEach(function(f){
+    var v = values[f.k] == null ? "" : values[f.k];
+    var id = "f_" + f.k;
+    if (f.type === 'check'){
+      h += "<label class='fchk'><input type='checkbox' id='" + id + "'" + (v ? " checked" : "") + "> " + esc(f.label) + "</label>";
+      return;
+    }
+    h += "<label class='flab' for='" + id + "'>" + esc(f.label) + "</label>";
+    if (f.type === 'textarea'){
+      h += "<textarea class='fin' id='" + id + "' rows='3' placeholder='" + escA(f.ph || "") + "'>" + esc(v) + "</textarea>";
+    } else if (f.type === 'select'){
+      var opts = f.opts.slice();
+      if (v && opts.indexOf(v) < 0) opts.push(v);
+      h += "<select class='fin' id='" + id + "'>" + opts.map(function(o){
+        return "<option" + (o === v ? " selected" : "") + ">" + esc(o) + "</option>"; }).join("") + "</select>";
+    } else if (f.type === 'loc'){
+      h += "<div class='floc'><input class='fin' id='" + id + "' inputmode='decimal' value='" + escA(v) + "' placeholder='41.768, 140.717'>" +
+           "<button type='button' class='fbtn' id='fPick'>🗺️ 지도에서</button></div>" +
+           "<div class='fhelp'>지도에서 위치를 누르거나, 구글맵에서 장소를 길게 눌러 나오는 좌표를 붙여넣어도 돼요.</div>";
+    } else {
+      h += "<input class='fin' id='" + id + "' value='" + escA(v) + "' placeholder='" + escA(f.ph || "") + "'>";
+    }
+    if (f.help) h += "<div class='fhelp'>" + esc(f.help) + "</div>";
+  });
+  var foot = "<div class='fleft'>" + formState.extra.map(function(b, k){
+      return "<button type='button' class='fbtn" + (b.danger ? " danger" : "") + "' data-x='" + k + "'>" + esc(b.label) + "</button>";
+    }).join("") + "</div>" +
+    "<button type='button' class='fbtn' id='fCancel'>취소</button>" +
+    "<button type='button' class='fbtn primary' id='fSave'>저장</button>";
+  openModal(title, h, foot);
+
+  $('fCancel').addEventListener('click', closeModal);
+  $('fSave').addEventListener('click', function(){
+    var v = readForm(fields);
+    if (onSave(v) === false) return;
+    closeModal();
+  });
+  Array.prototype.forEach.call($('mFoot').querySelectorAll('[data-x]'), function(b){
+    b.addEventListener('click', function(){ formState.extra[+b.dataset.x].fn(); });
+  });
+  var pick = $('fPick');
+  if (pick) pick.addEventListener('click', function(){
+    var st = formState, vals = readForm(fields);
+    pickOnMap(parseLoc(vals.loc), function(ll){
+      if (ll) vals.loc = ll.lat.toFixed(6) + ", " + ll.lng.toFixed(6);
+      show(st.view);
+      openForm(st.title, st.fields, vals, st.onSave, st.extra);
+    });
+  });
+}
+function readForm(fields){
+  var o = {};
+  fields.forEach(function(f){
+    var el = $("f_" + f.k);
+    o[f.k] = f.type === 'check' ? el.checked : el.value.trim();
+  });
+  return o;
+}
+/* 빈 값이면 필드를 지움 */
+function setOpt(o, k, v){ if (v) o[k] = v; else delete o[k]; }
+
+/* ---------- 지도에서 위치 고르기 ---------- */
+var pickCb = null, pickBound = false;
+function pickOnMap(start, cb){
+  closeModal();
+  show('map');
+  if (!pickBound){
+    map.on('click', function(e){
+      if (!pickCb) return;
+      var f = pickCb; pickCb = null; $('pickbar').hidden = true; f(e.latlng);
+    });
+    pickBound = true;
+  }
+  pickCb = cb;
+  $('pickbar').hidden = false;
+  if (start) setTimeout(function(){ map.setView([start.lat, start.lng], Math.max(map.getZoom(), 15)); }, 120);
+}
+$('btnPickCancel').addEventListener('click', function(){
+  if (!pickCb) return;
+  var f = pickCb; pickCb = null; $('pickbar').hidden = true; f(null);
+});
+
+/* ---------- 일정 ---------- */
+var STOP_FIELDS = [
+  { k:'t',    label:'시간', ph:'예: 18:00 · 13:30~15:00 (대안은 비워도 됨)' },
+  { k:'name', label:'일정 이름' },
+  { k:'cat',  label:'분류', type:'select', opts:Object.keys(CAT_COLOR) },
+  { k:'alt',  label:'대안 일정 (번호 대신 A·B로 표시, 동선에서 제외)', type:'check' },
+  { k:'move', label:'여기까지 이동 방법 (선택)', ph:'예: 전차 5분 · 택시 10분' },
+  { k:'note', label:'메모 (선택)', type:'textarea' },
+  { k:'g',    label:'구글맵 검색 이름 (선택)', ph:'예: Goryokaku Tower', help:'이름을 누르면 구글맵에서 이 이름으로 장소를 찾아요.' },
+  { k:'loc',  label:'위치 (위도, 경도)', type:'loc' }
+];
+function editStop(dayId, i){
+  var d = dayById(dayId), isNew = i < 0;
+  var last = d.stops[d.stops.length - 1];
+  var s = isNew ? { t:"", name:"", cat:"관광", lat:(last||{}).lat, lng:(last||{}).lng } : d.stops[i];
+  if (isNew && s.lat == null && map){ var c = map.getCenter(); s.lat = c.lat; s.lng = c.lng; }
+  var vals = { t:s.t, name:s.name, cat:s.cat, alt:!!s.alt, move:s.move, note:s.note, g:s.g, loc:locStr(s) };
+  var extra = isNew ? [] : [
+    { label:"▲", fn:function(){ if (i > 0){ var a = d.stops.splice(i,1)[0]; d.stops.splice(i-1,0,a); commit(); } closeModal(); } },
+    { label:"▼", fn:function(){ if (i < d.stops.length-1){ var a = d.stops.splice(i,1)[0]; d.stops.splice(i+1,0,a); commit(); } closeModal(); } },
+    { label:"삭제", danger:true, fn:function(){
+        if (!confirm("'" + s.name + "' 일정을 지울까요?")) return;
+        d.stops.splice(i,1); commit(); closeModal(); } }
+  ];
+  openForm(isNew ? "Day " + d.id + " 일정 추가" : "일정 수정", STOP_FIELDS, vals, function(v){
+    if (!v.name){ alert("일정 이름을 적어주세요."); return false; }
+    var ll = parseLoc(v.loc);
+    if (!ll){ alert("위치를 '위도, 경도' 형식으로 넣거나 🗺️ 지도에서 골라주세요."); return false; }
+    var o = isNew ? {} : d.stops[i];
+    if (o.g !== v.g) delete o.gid;
+    o.t = v.t; o.name = v.name; o.cat = v.cat;
+    setOpt(o, 'alt', v.alt); setOpt(o, 'move', v.move); setOpt(o, 'note', v.note); setOpt(o, 'g', v.g);
+    o.lat = ll.lat; o.lng = ll.lng;
+    if (isNew) d.stops.push(o);
+    commit();
+  }, extra);
+}
+
+var DAY_FIELDS = [
+  { k:'theme',   label:'제목' },
+  { k:'date',    label:'날짜 표시', ph:'예: 12/18 (금)' },
+  { k:'iso',     label:'날짜 (YYYY-MM-DD)', ph:'2026-12-18', help:'오늘 날짜면 앱이 자동으로 그날을 보여줘요.' },
+  { k:'weather', label:'날씨 (선택)' },
+  { k:'memo',    label:'메모 (선택)', type:'textarea' }
+];
+function renumberDays(){ DAYS.forEach(function(d, k){ d.id = k + 1; }); }
+function editDay(dayId){
+  var isNew = dayId < 0;
+  var d = isNew ? { theme:"새 날짜", date:"", iso:"", stops:[] } : dayById(dayId);
+  var idx = DAYS.indexOf(d);
+  var extra = isNew ? [] : [
+    { label:"날짜 삭제", danger:true, fn:function(){
+        if (DAYS.length < 2){ alert("날짜가 하나뿐이라 지울 수 없어요."); return; }
+        if (!confirm("Day " + d.id + " 전체(일정 " + d.stops.length + "개)를 지울까요?")) return;
+        DAYS.splice(idx, 1); renumberDays(); planDay = mapDay = DAYS[0].id; commit(); closeModal(); } }
+  ];
+  openForm(isNew ? "날짜 추가" : "Day " + d.id + " 정보 수정", DAY_FIELDS, d, function(v){
+    if (v.iso && !/^\d{4}-\d{2}-\d{2}$/.test(v.iso)){ alert("날짜는 2026-12-18 처럼 적어주세요."); return false; }
+    d.theme = v.theme || "일정"; d.date = v.date; d.iso = v.iso;
+    setOpt(d, 'weather', v.weather); setOpt(d, 'memo', v.memo);
+    if (isNew){
+      var prev = DAYS[DAYS.length - 1];
+      d.color = ["#1F4E79","#2C6E8F","#5B4E8C","#2F7566","#A5452E"][DAYS.length % 5];
+      var h = (prev.stops[0] || P_HOTEL());
+      d.stops.push({ t:"09:00", name:"새 일정", cat:"관광", lat:h.lat, lng:h.lng });
+      DAYS.push(d); renumberDays(); planDay = mapDay = d.id;
+    }
+    commit();
+  }, extra);
+}
+function P_HOTEL(){
+  for (var a = 0; a < DAYS.length; a++) for (var b = 0; b < DAYS[a].stops.length; b++)
+    if (/호텔|숙소/.test(DAYS[a].stops[b].name)) return DAYS[a].stops[b];
+  return { lat:41.7613, lng:140.7162 };
+}
+
+function decoratePlan(){
+  var body = $('planBody'), d = dayById(planDay);
+  var head = body.querySelector('.dayhead');
+  if (head){
+    var b = document.createElement('button');
+    b.type = "button"; b.className = "edhead"; b.textContent = "✏️ 날짜 정보 수정";
+    b.addEventListener('click', function(){ editDay(d.id); });
+    head.appendChild(b);
+  }
+  Array.prototype.forEach.call(body.querySelectorAll('.stop'), function(row){
+    row.addEventListener('click', function(e){
+      if (e.target.closest('a')) return;
+      editStop(d.id, parseInt(row.dataset.i, 10));
+    });
+  });
+  var wrap = document.createElement('div');
+  wrap.className = "addrow";
+  wrap.innerHTML = "<button type='button' class='addbtn' id='addStop'>+ 일정 추가</button>" +
+                   "<button type='button' class='addbtn ghost' id='addDay'>+ 날짜 추가</button>";
+  body.appendChild(wrap);
+  $('addStop').addEventListener('click', function(){ editStop(d.id, -1); });
+  $('addDay').addEventListener('click', function(){ editDay(-1); });
+}
+
+/* ---------- 맛집 · 명소 ---------- */
+var FOOD_FIELDS = [
+  { k:'n', label:'이름' },
+  { k:'c', label:'분류', type:'select', opts:CAT_ORDER },
+  { k:'h', label:'영업시간 (선택)', ph:'예: 매일 11:00~21:00' },
+  { k:'m', label:'메모 (선택)', type:'textarea' },
+  { k:'g', label:'구글맵 검색 이름 (선택)', ph:'예: Lucky Pierrot Bay Area' },
+  { k:'loc', label:'위치 (위도, 경도)', type:'loc' }
+];
+function editFood(idx){
+  var isNew = idx < 0;
+  var f = isNew ? { n:"", c:(selectedCat !== 'all' ? selectedCat : "식사") } : FOOD[idx];
+  if (isNew && map){ var c = map.getCenter(); f.lat = c.lat; f.lng = c.lng; }
+  if (isNew && f.lat == null){ var h = P_HOTEL(); f.lat = h.lat; f.lng = h.lng; }
+  var vals = { n:f.n, c:f.c, h:f.h, m:f.m, g:f.g, loc:locStr(f) };
+  var extra = isNew ? [] : [
+    { label:"삭제", danger:true, fn:function(){
+        if (!confirm("'" + f.n + "'을(를) 지울까요?")) return;
+        FOOD.splice(idx,1); commit(); closeModal(); } }
+  ];
+  openForm(isNew ? "장소 추가" : "장소 수정", FOOD_FIELDS, vals, function(v){
+    if (!v.n){ alert("이름을 적어주세요."); return false; }
+    var ll = parseLoc(v.loc);
+    if (!ll){ alert("위치를 '위도, 경도' 형식으로 넣거나 🗺️ 지도에서 골라주세요."); return false; }
+    var o = isNew ? {} : FOOD[idx];
+    if (o.g !== v.g) delete o.gid;
+    o.n = v.n; o.c = v.c;
+    setOpt(o, 'h', v.h); setOpt(o, 'm', v.m); setOpt(o, 'g', v.g);
+    o.lat = ll.lat; o.lng = ll.lng;
+    if (isNew) FOOD.push(o);
+    commit();
+  }, extra);
+}
+function decorateFood(){
+  var body = $('foodBody');
+  Array.prototype.forEach.call(body.querySelectorAll('.fcard'), function(card){
+    card.addEventListener('click', function(e){
+      if (e.target.closest('a')) return;
+      editFood(parseInt(card.dataset.idx, 10));
+    });
+  });
+  var b = document.createElement('button');
+  b.type = "button"; b.className = "addbtn"; b.textContent = "+ 장소 추가";
+  b.addEventListener('click', function(){ editFood(-1); });
+  body.appendChild(b);
+}
+
+/* ---------- 체크리스트 ---------- */
+var CHECK_FIELDS = [ { k:'text', label:'할 일' }, { k:'note', label:'메모 (선택)' } ];
+function findCheck(id){
+  for (var g = 0; g < CHECKLIST.length; g++)
+    for (var i = 0; i < CHECKLIST[g].items.length; i++)
+      if (CHECKLIST[g].items[i].id === id) return { g:CHECKLIST[g], i:i };
+  return null;
+}
+function editCheck(id, group){
+  var hit = id ? findCheck(id) : null, isNew = !hit;
+  var it = isNew ? { text:"", note:"" } : hit.g.items[hit.i];
+  var extra = isNew ? [] : [
+    { label:"삭제", danger:true, fn:function(){
+        if (!confirm("'" + it.text + "'을(를) 지울까요?")) return;
+        hit.g.items.splice(hit.i,1); commit(); closeModal(); } }
+  ];
+  openForm(isNew ? "할 일 추가" : "할 일 수정", CHECK_FIELDS, it, function(v){
+    if (!v.text){ alert("할 일을 적어주세요."); return false; }
+    var o = isNew ? { id:"u" + Date.now().toString(36) } : it;
+    o.text = v.text; setOpt(o, 'note', v.note);
+    if (isNew) group.items.push(o);
+    commit();
+  }, extra);
+}
+function decorateChecklist(){
+  var body = $('checkBody');
+  Array.prototype.forEach.call(body.querySelectorAll('.ckcat'), function(el, gi){
+    var g = CHECKLIST[gi];
+    el.classList.add('edcat');
+    el.addEventListener('click', function(){
+      var name = prompt("분류 이름을 바꿔요. (비우면 분류와 항목을 모두 지워요)", g.cat);
+      if (name === null) return;
+      name = name.trim();
+      if (!name){
+        if (!confirm("'" + g.cat + "' 분류와 항목 " + g.items.length + "개를 지울까요?")) return;
+        CHECKLIST.splice(gi,1);
+      } else g.cat = name;
+      commit();
+    });
+    var add = document.createElement('button');
+    add.type = "button"; add.className = "addbtn small"; add.textContent = "+ 항목 추가";
+    add.addEventListener('click', function(){ editCheck(null, g); });
+    var next = el.nextElementSibling;
+    while (next && next.classList.contains('ckitem')) next = next.nextElementSibling;
+    body.insertBefore(add, next);
+  });
+  var b = document.createElement('button');
+  b.type = "button"; b.className = "addbtn ghost"; b.textContent = "+ 분류 추가";
+  b.addEventListener('click', function(){
+    var name = prompt("새 분류 이름", "");
+    if (!name || !name.trim()) return;
+    CHECKLIST.push({ cat:name.trim(), items:[] }); commit();
+  });
+  body.appendChild(b);
+}
+
+/* ---------- 더보기 메뉴: GitHub 설정 · JSON 직접 편집 · 되돌리기 ---------- */
+function openMenu(){
+  openModal("수정 메뉴",
+    "<button type='button' class='mitem' id='mGh'>🔑 GitHub 연결 설정<span>'GitHub에 올리기'에 필요한 토큰 입력</span></button>" +
+    "<button type='button' class='mitem' id='mJson'>🧾 전체 데이터 직접 편집 (JSON)<span>교통 탭 · 다른 플랜 · 색상까지 모두</span></button>" +
+    "<button type='button' class='mitem' id='mExport'>💾 데이터 파일로 받기<span>지금 내용을 data.json 으로 저장</span></button>" +
+    "<button type='button' class='mitem danger' id='mDiscard'>↩️ 이 기기 수정 버리기<span>GitHub에 있는 원본으로 되돌려요</span></button>");
+  $('mGh').addEventListener('click', function(){ openGhSettings(false); });
+  $('mJson').addEventListener('click', openJson);
+  $('mExport').addEventListener('click', function(){
+    var blob = new Blob([JSON.stringify(DATA, null, 1) + "\n"], { type:'application/json' });
+    var a = document.createElement('a');
+    a.href = URL.createObjectURL(blob); a.download = "data.json";
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(function(){ URL.revokeObjectURL(a.href); }, 2000);
+  });
+  $('mDiscard').addEventListener('click', function(){
+    if (!hasDraft()){ alert("버릴 수정 내용이 없어요."); return; }
+    if (!confirm("이 기기에서 고친 내용을 모두 버리고 원본으로 되돌릴까요?")) return;
+    lsDel(DRAFT_KEY); location.reload();
+  });
+}
+
+function openJson(){
+  openModal("전체 데이터 직접 편집",
+    "<div class='fhelp' style='margin-top:0'>형식(쉼표 · 따옴표)이 틀리면 저장되지 않아요. 저장하면 이 기기에 보관되고, GitHub에 올리기로 반영해요.</div>" +
+    "<textarea class='fin mono' id='jsonText' rows='16' spellcheck='false'>" + esc(JSON.stringify(DATA, null, 1)) + "</textarea>",
+    "<div class='fleft'></div><button type='button' class='fbtn' id='jCancel'>취소</button>" +
+    "<button type='button' class='fbtn primary' id='jSave'>저장</button>");
+  $('jCancel').addEventListener('click', closeModal);
+  $('jSave').addEventListener('click', function(){
+    var obj;
+    try { obj = JSON.parse($('jsonText').value); }
+    catch(e){ alert("형식이 올바르지 않아요.\n" + e.message); return; }
+    if (!obj || !Array.isArray(obj.days) || !obj.days.length || !Array.isArray(obj.food) || !Array.isArray(obj.checklist)){
+      alert("days · food · checklist 항목이 있어야 해요."); return;
+    }
+    var d = lsGet(DRAFT_KEY);
+    lsSet(DRAFT_KEY, { data:obj, baseSha:(d && d.data) ? d.baseSha : META.sha, ts:Date.now() });
+    location.reload();
+  });
+}
+
+function openGhSettings(thenPush){
+  var c = ghCfg();
+  openModal("GitHub 연결 설정",
+    "<div class='fhelp' style='margin-top:0'>올리기를 하려면 이 저장소에 쓸 수 있는 토큰이 필요해요. 토큰은 <b>이 기기에만</b> 저장돼요.</div>" +
+    "<ol class='ghsteps'>" +
+      "<li>GitHub → 오른쪽 위 프로필 → <b>Settings</b> → <b>Developer settings</b></li>" +
+      "<li><b>Personal access tokens → Fine-grained tokens → Generate new token</b></li>" +
+      "<li>Repository access: <b>Only select repositories</b> → <b>" + esc(c.repo.split('/')[1]) + "</b></li>" +
+      "<li>Permissions → Repository → <b>Contents: Read and write</b></li>" +
+      "<li>만든 토큰(github_pat_…)을 아래에 붙여넣기</li>" +
+    "</ol>" +
+    "<label class='flab' for='ghToken'>토큰</label><input class='fin' id='ghToken' type='password' autocomplete='off' value='" + escA(c.token) + "' placeholder='github_pat_...'>" +
+    "<label class='flab' for='ghRepo'>저장소</label><input class='fin' id='ghRepo' value='" + escA(c.repo) + "'>" +
+    "<label class='flab' for='ghBranch'>브랜치</label><input class='fin' id='ghBranch' value='" + escA(c.branch) + "'>",
+    "<div class='fleft'><button type='button' class='fbtn danger' id='ghClear'>토큰 지우기</button></div>" +
+    "<button type='button' class='fbtn' id='ghCancel'>취소</button><button type='button' class='fbtn primary' id='ghSave'>저장</button>");
+  $('ghCancel').addEventListener('click', closeModal);
+  $('ghClear').addEventListener('click', function(){
+    var cur = ghCfg(); cur.token = ''; lsSet(GH_KEY, cur); closeModal(); alert("토큰을 지웠어요.");
+  });
+  $('ghSave').addEventListener('click', function(){
+    var repo = $('ghRepo').value.trim() || DEFAULT_REPO;
+    if (!/^[\w.-]+\/[\w.-]+$/.test(repo)){ alert("저장소는 '사용자이름/저장소이름' 형식이에요."); return; }
+    lsSet(GH_KEY, { token:$('ghToken').value.trim(), repo:repo, branch:$('ghBranch').value.trim() || DEFAULT_BRANCH });
+    closeModal();
+    if (thenPush) pushToGitHub();
+  });
+}
+
+/* ---------- GitHub에 올리기 ---------- */
+var pushing = false;
+function pushToGitHub(){
+  if (pushing) return;
+  var cfg = ghCfg();
+  if (!cfg.token){ openGhSettings(true); return; }
+  if (!navigator.onLine){ alert("인터넷에 연결된 상태에서 눌러주세요. 수정 내용은 이 기기에 안전하게 저장돼 있어요."); return; }
+  var btn = $('btnPush');
+  pushing = true; btn.disabled = true; btn.textContent = "올리는 중…";
+  var api = ghApi(cfg);
+  function done(){ pushing = false; btn.disabled = false; btn.textContent = "GitHub에 올리기"; }
+
+  fetch(api + '?ref=' + encodeURIComponent(cfg.branch) + '&t=' + Date.now(), { headers:ghHeaders(cfg), cache:'no-store' })
+    .then(function(r){
+      if (r.status === 404) return null;
+      if (!r.ok) throw { status:r.status };
+      return r.json();
+    })
+    .then(function(cur){
+      var remoteSha = cur && cur.sha;
+      var draft = lsGet(DRAFT_KEY), base = draft && draft.baseSha;
+      if (remoteSha && base && remoteSha !== base &&
+          !confirm("그 사이 다른 기기에서 먼저 고쳐서 올린 내용이 있어요.\n지금 이 기기 내용으로 덮어쓸까요?\n(취소하면 아무것도 바뀌지 않아요)")) throw { cancel:true };
+      var body = { message:"웹에서 일정 수정", content:b64encode(JSON.stringify(DATA, null, 1) + "\n"), branch:cfg.branch };
+      if (remoteSha) body.sha = remoteSha;
+      return fetch(api, { method:'PUT', headers:ghHeaders(cfg, { 'Content-Type':'application/json' }), body:JSON.stringify(body) })
+        .then(function(r){
+          if (!r.ok) return r.json().catch(function(){ return {}; }).then(function(j){ throw { status:r.status, msg:j.message }; });
+          return r.json();
+        });
+    })
+    .then(function(res){
+      done();
+      META.sha = res.content && res.content.sha;
+      lsSet(LAST_KEY, { data:DATA, sha:META.sha });
+      lsDel(DRAFT_KEY);
+      updateEditBar();
+      alert("GitHub에 올렸어요! 다른 기기에서는 ⟳ 새로고침하면 바로 보여요.");
+    })
+    .catch(function(err){
+      done();
+      if (err && err.cancel) return;
+      var s = err && err.status, m;
+      if (s === 401) m = "토큰이 틀렸거나 만료됐어요. 메뉴 → GitHub 연결 설정에서 다시 넣어주세요.";
+      else if (s === 403 || s === 404) m = "토큰 권한을 확인해주세요. (이 저장소 · Contents: Read and write)";
+      else if (s === 409 || s === 422) m = "그 사이 원본이 바뀌어서 충돌했어요. 한 번 더 눌러주세요.";
+      else m = "올리지 못했어요. 인터넷 연결을 확인해주세요.";
+      alert(m + (err && err.msg ? "\n(" + err.msg + ")" : "") + "\n\n수정 내용은 이 기기에 그대로 저장돼 있어요.");
+    });
+}
+
+$('btnEdit').addEventListener('click', function(){ setEdit(!EDIT); });
+$('btnEdDone').addEventListener('click', function(){ setEdit(false); });
+$('btnEdMore').addEventListener('click', openMenu);
+$('btnPush').addEventListener('click', pushToGitHub);
+
 /* ================= 시작 ================= */
 netUpdate();
 initSheet();
@@ -883,5 +1207,8 @@ renderTransit();
 renderChecklist();
 updateCheckProg();
 show('map');
+updateEditBar();
+
+} /* runApp */
 
 })();
