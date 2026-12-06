@@ -716,17 +716,15 @@ var WX_KEY = 'hkd26_wx_v1';
 var wxStore = lsGet(WX_KEY) || {};
 var WX = wxStore.days || {}, WX_AT = wxStore.at || 0;
 
+/* 잘 보이는 6가지만: ☀️ 맑음 · 🌤️ 구름 조금 · ☁️ 흐림(안개 포함) · ☂️ 이슬비·소나기 · 🌧️ 비 · ❄️ 눈 */
 function wxIcon(c){
   if (c === 0) return "☀️";
-  if (c === 1) return "🌤️";
-  if (c === 2) return "⛅";
-  if (c === 3) return "☁️";
-  if (c === 45 || c === 48) return "🌫️";
-  if (c >= 51 && c <= 57) return "🌦️";
-  if ((c >= 61 && c <= 67) || (c >= 80 && c <= 82)) return "🌧️";
-  if ((c >= 71 && c <= 77) || c === 85 || c === 86) return "🌨️";
-  if (c >= 95) return "⛈️";
-  return "";
+  if (c === 1 || c === 2) return "🌤️";
+  if (c === 3 || c === 45 || c === 48) return "☁️";
+  if ((c >= 51 && c <= 57) || (c >= 80 && c <= 82)) return "☂️";
+  if ((c >= 61 && c <= 67) || c >= 95) return "🌧️";
+  if ((c >= 71 && c <= 77) || c === 85 || c === 86) return "❄️";
+  return "☁️";
 }
 function dayWx(d){
   var f = d.iso && WX[d.iso];
