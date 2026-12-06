@@ -99,7 +99,8 @@ function $(id){ return document.getElementById(id); }
 function esc(s){ return String(s||"").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;"); }
 /* 길찾기 — 장소 이름(g)이 있으면 이름으로, 없으면 좌표로 (좌표는 대략값이라 이름이 더 정확) */
 function gmaps(o){
-  var dest = (o && o.g) ? encodeURIComponent(o.g) : (o.lat + "," + o.lng);
+  var dest = (o && o.g) ? encodeURIComponent(o.g)
+           : (o.lat != null ? o.lat + "," + o.lng : encodeURIComponent((o.name || o.n || "") + " 函館"));
   return "https://www.google.com/maps/dir/?api=1&destination=" + dest + "&travelmode=transit";
 }
 /* 항목(stop/food)에 실제 장소명이 있으면 그걸 쓴다 — 없으면 null */
@@ -291,6 +292,7 @@ function renderFoodList(){
          "</div>" +
          (f.h ? "<div class='hr'>🕘 " + esc(f.h) + "</div>" : "") +
          (f.m ? "<div class='mm'>" + esc(f.m) + "</div>" : "") +
+         (f.lat == null ? "<div class='mm nolo'>📍 지도 위치 미등록 · 길찾기는 이름으로 검색</div>" : "") +
          "<a class='go' href='" + gmaps(f) + "' target='_blank' rel='noopener'>길찾기</a>" +
          "</div>";
   });
@@ -526,6 +528,7 @@ function drawFood(){
   foodLayer.clearLayers();
   FOOD.forEach(function(f){
     if (selectedCat !== 'all' && f.c !== selectedCat) return;
+    if (f.lat == null) return;   /* 위치 미등록 장소는 지도에 안 그림 */
     var col = FOOD_COLOR[f.c] || "#666";
     L.circleMarker([f.lat,f.lng], {
       renderer:canvasRenderer, radius:7, weight:2,
@@ -975,13 +978,13 @@ var FOOD_FIELDS = [
   { k:'h', label:'영업시간 (선택)', ph:'예: 매일 11:00~21:00' },
   { k:'m', label:'메모 (선택)', type:'textarea' },
   { k:'g', label:'구글맵 검색 이름 (선택)', ph:'예: Lucky Pierrot Bay Area' },
-  { k:'loc', label:'위치 (위도, 경도)', type:'loc' }
+  { k:'loc', label:'위치 (위도, 경도 · 비워도 됨)', type:'loc' }
 ];
 function editFood(idx){
   var isNew = idx < 0;
   var f = isNew ? { n:"", c:(selectedCat !== 'all' ? selectedCat : "식사") } : FOOD[idx];
   if (isNew && map){ var c = map.getCenter(); f.lat = c.lat; f.lng = c.lng; }
-  if (isNew && f.lat == null){ var h = P_HOTEL(); f.lat = h.lat; f.lng = h.lng; }
+
   var vals = { n:f.n, c:f.c, h:f.h, m:f.m, g:f.g, loc:locStr(f) };
   var extra = isNew ? [] : [
     { label:"삭제", danger:true, fn:function(){
@@ -991,12 +994,12 @@ function editFood(idx){
   openForm(isNew ? "장소 추가" : "장소 수정", FOOD_FIELDS, vals, function(v){
     if (!v.n){ alert("이름을 적어주세요."); return false; }
     var ll = parseLoc(v.loc);
-    if (!ll){ alert("위치를 '위도, 경도' 형식으로 넣거나 🗺️ 지도에서 골라주세요."); return false; }
+    if (v.loc && !ll){ alert("위치를 '위도, 경도' 형식으로 넣거나 🗺️ 지도에서 골라주세요. (비워두면 지도에는 안 보여요)"); return false; }
     var o = isNew ? {} : FOOD[idx];
     if (o.g !== v.g) delete o.gid;
     o.n = v.n; o.c = v.c;
     setOpt(o, 'h', v.h); setOpt(o, 'm', v.m); setOpt(o, 'g', v.g);
-    o.lat = ll.lat; o.lng = ll.lng;
+    if (ll){ o.lat = ll.lat; o.lng = ll.lng; } else { delete o.lat; delete o.lng; }
     if (isNew) FOOD.push(o);
     commit();
   }, extra);

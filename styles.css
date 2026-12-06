@@ -473,3 +473,4 @@ body.modal-open{overflow:hidden;}
 @media (prefers-reduced-motion:reduce){
   *{animation:none!important;transition:none!important;}
 }
+.fcard .nolo{color:var(--gray-l);font-size:.78rem;}
