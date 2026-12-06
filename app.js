@@ -97,8 +97,10 @@ var CAT_ORDER  = ["카페","빵집","간식","식사","관광","쇼핑","나이�
 
 function $(id){ return document.getElementById(id); }
 function esc(s){ return String(s||"").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;"); }
-function gmaps(lat,lng){
-  return "https://www.google.com/maps/dir/?api=1&destination="+lat+","+lng+"&travelmode=walking";
+/* 길찾기 — 장소 이름(g)이 있으면 이름으로, 없으면 좌표로 (좌표는 대략값이라 이름이 더 정확) */
+function gmaps(o){
+  var dest = (o && o.g) ? encodeURIComponent(o.g) : (o.lat + "," + o.lng);
+  return "https://www.google.com/maps/dir/?api=1&destination=" + dest + "&travelmode=transit";
 }
 /* 항목(stop/food)에 실제 장소명이 있으면 그걸 쓴다 — 없으면 null */
 function placeName(o){ return (o && o.g) ? o.g : null; }
@@ -217,7 +219,7 @@ function stopHTML(s, i, day, label){
              "<div class='nm'>" + esc(s.name) + "</div>" +
              (placeName(s) ? "<div class='pl'>" + esc(s.g) + "</div>" : "") +
              (s.note ? "<div class='nt'>" + esc(s.note) + "</div>" : "") +
-             "<a class='go' href='" + gmaps(s.lat,s.lng) + "' target='_blank' rel='noopener'>길찾기</a>" +
+             "<a class='go' href='" + gmaps(s) + "' target='_blank' rel='noopener'>길찾기</a>" +
            "</div></div>";
 }
 
@@ -289,7 +291,7 @@ function renderFoodList(){
          "</div>" +
          (f.h ? "<div class='hr'>🕘 " + esc(f.h) + "</div>" : "") +
          (f.m ? "<div class='mm'>" + esc(f.m) + "</div>" : "") +
-         "<a class='go' href='" + gmaps(f.lat,f.lng) + "' target='_blank' rel='noopener'>길찾기</a>" +
+         "<a class='go' href='" + gmaps(f) + "' target='_blank' rel='noopener'>길찾기</a>" +
          "</div>";
   });
   $('foodBody').innerHTML = h;
@@ -459,7 +461,7 @@ function drawDay(fit){
       "<div class='pp-n'><a class='nmlink' href='"+gplace(s)+"' target='_blank' rel='noopener'>"+LB[i]+". "+esc(displayName(s))+"</a></div>"+
       (placeName(s) ? "<div class='pp-p'>"+esc(s.name)+"</div>" : "")+
       (s.note ? "<div class='pp-t'>"+esc(s.note)+"</div>" : "")+
-      "<a class='pp-l' href='"+gmaps(s.lat,s.lng)+"' target='_blank' rel='noopener'>📍 길찾기</a>"
+      "<a class='pp-l' href='"+gmaps(s)+"' target='_blank' rel='noopener'>📍 길찾기</a>"
     ).addTo(dayLayer);
     m.on('click', function(){ selectStop(i, false); });
     dayMarkers.push(m);
@@ -534,7 +536,7 @@ function drawFood(){
       (placeName(f) ? "<div class='pp-p'>"+esc(f.n)+"</div>" : "")+
       (f.h ? "<div class='pp-t'>🕘 "+esc(f.h)+"</div>" : "")+
       (f.m ? "<div class='pp-t'>"+esc(f.m)+"</div>" : "")+
-      "<a class='pp-l' href='"+gmaps(f.lat,f.lng)+"' target='_blank' rel='noopener'>📍 길찾기</a>"
+      "<a class='pp-l' href='"+gmaps(f)+"' target='_blank' rel='noopener'>📍 길찾기</a>"
     ).addTo(foodLayer);
   });
 }
