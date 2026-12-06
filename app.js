@@ -196,8 +196,10 @@ function buildDaybar(el, current, onPick){
     b.className = "dbtn" + (d.id===current ? " on" : "");
     b.setAttribute('role','tab');
     b.setAttribute('aria-selected', d.id===current ? "true":"false");
+    var w = dayWx(d);
     b.innerHTML = "Day " + d.id + (isToday(d) ? "<span class='todaydot'>오늘</span>" : "") +
-                  "<span class='dd'>" + esc(d.date) + "</span>";
+                  "<span class='dd'>" + esc(d.date) + "</span>" +
+                  (w ? "<span class='dw' title='" + (w.src === 'fc' ? "예보" : "평년값") + "'>" + esc(wxText(w)) + "</span>" : "");
     if (isToday(d)) b.classList.add('today');
     b.addEventListener('click', function(){ onPick(d.id); });
     el.appendChild(b);
@@ -231,6 +233,7 @@ function renderPlan(){
   var d = dayById(planDay);
   var h = "<div class='dayhead'><h2>Day " + d.id + " · " + esc(d.theme) + "</h2>" +
           "<div class='dt'>" + esc(d.date) + "</div>" +
+          wxLine(d) +
           (d.weather ? "<div class='wx'>❄️ " + esc(d.weather) + "</div>" : "") +
           (d.memo ? "<div class='memo'>📝 " + esc(d.memo) + "</div>" : "") +
           "</div>";
@@ -707,6 +710,65 @@ $('btnReload').addEventListener('click', function(){
 window.addEventListener('resize', function(){
   if (map) setTimeout(function(){ map.invalidateSize(); }, 120);
 });
+
+/* ================= 날씨: Open-Meteo 예보 (16일 앞까지) → 없으면 평년값 ================= */
+var WX_KEY = 'hkd26_wx_v1';
+var wxStore = lsGet(WX_KEY) || {};
+var WX = wxStore.days || {}, WX_AT = wxStore.at || 0;
+
+function wxIcon(c){
+  if (c === 0) return "☀️";
+  if (c === 1) return "🌤️";
+  if (c === 2) return "⛅";
+  if (c === 3) return "☁️";
+  if (c === 45 || c === 48) return "🌫️";
+  if (c >= 51 && c <= 57) return "🌦️";
+  if ((c >= 61 && c <= 67) || (c >= 80 && c <= 82)) return "🌧️";
+  if ((c >= 71 && c <= 77) || c === 85 || c === 86) return "🌨️";
+  if (c >= 95) return "⛈️";
+  return "";
+}
+function dayWx(d){
+  var f = d.iso && WX[d.iso];
+  if (f) return { min:f.min, max:f.max, icon:wxIcon(f.code), src:'fc' };
+  var n = d.wxNormal || DATA.wxNormal;
+  if (n) return { min:n.min, max:n.max, icon:n.icon || "", src:'normal' };
+  return null;
+}
+function wxText(w){ return Math.round(w.min) + "℃/" + Math.round(w.max) + "℃ " + w.icon; }
+function wxLine(d){
+  var w = dayWx(d);
+  if (!w) return "";
+  var src;
+  if (w.src === 'fc'){
+    var t = new Date(WX_AT);
+    src = "예보 · " + (t.getMonth()+1) + "/" + t.getDate() + " " + ("0"+t.getHours()).slice(-2) + ":" + ("0"+t.getMinutes()).slice(-2) + " 기준";
+  } else src = "평년값 · 예보는 16일 전부터 자동 표시";
+  return "<div class='wxnow'><b>" + esc(wxText(w)) + "</b> <span>" + esc(src) + "</span></div>";
+}
+function fetchWx(){
+  if (!navigator.onLine) return;
+  var isos = DAYS.map(function(d){ return d.iso; }).filter(Boolean);
+  if (!isos.length) return;
+  var fresh = Date.now() - WX_AT < 3 * 3600 * 1000;
+  if (fresh && isos.every(function(i){ return WX[i]; })) return;
+  var loc = DATA.wxLoc || { lat:41.7687, lng:140.7288 };
+  var url = "https://api.open-meteo.com/v1/forecast?latitude=" + loc.lat + "&longitude=" + loc.lng +
+            "&daily=weather_code,temperature_2m_max,temperature_2m_min&timezone=Asia%2FTokyo&forecast_days=16";
+  fetch(url).then(function(r){ if (!r.ok) throw 0; return r.json(); }).then(function(j){
+    var dl = j.daily || {}, got = 0;
+    (dl.time || []).forEach(function(iso, k){
+      if (isos.indexOf(iso) < 0 || dl.temperature_2m_max[k] == null) return;
+      WX[iso] = { min:dl.temperature_2m_min[k], max:dl.temperature_2m_max[k], code:dl.weather_code[k] };
+      got++;
+    });
+    if (!got) return;
+    WX_AT = Date.now();
+    lsSet(WX_KEY, { days:WX, at:WX_AT });
+    renderPlan();
+    if (mapReady) rebuildMapDaybar();
+  }).catch(function(){});
+}
 
 /* ================= ✏️ 수정 기능 =================
    · 수정 모드에서 일정·맛집·체크 항목을 누르면 편집 창이 열림
@@ -1213,6 +1275,7 @@ renderChecklist();
 updateCheckProg();
 show('map');
 updateEditBar();
+fetchWx();
 
 } /* runApp */
 

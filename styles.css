@@ -474,3 +474,7 @@ body.modal-open{overflow:hidden;}
   *{animation:none!important;transition:none!important;}
 }
 .fcard .nolo{color:var(--gray-l);font-size:.78rem;}
+.dbtn .dw{font-size:.66rem;font-weight:700;opacity:.85;margin-top:1px;letter-spacing:-.2px;}
+.daybar .dbtn .dw{font-size:.7rem;}
+.dayhead .wxnow{font-size:.9rem;margin-top:6px;color:var(--ink);}
+.dayhead .wxnow span{font-size:.74rem;color:var(--gray-l);margin-left:4px;}
