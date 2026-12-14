@@ -99,6 +99,9 @@ function $(id){ return document.getElementById(id); }
 function esc(s){ return String(s||"").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;"); }
 /* 길찾기 — 장소 이름(g)이 있으면 이름으로, 없으면 좌표로 (좌표는 대략값이라 이름이 더 정확) */
 function gmaps(o){
+  /* 구글맵 공유 링크(url)가 있는 장소는 이름 검색 대신 확인된 좌표로 길찾기 */
+  if (o && o.url && o.lat != null)
+    return "https://www.google.com/maps/dir/?api=1&destination=" + o.lat + "," + o.lng + "&travelmode=transit";
   var dest = (o && o.g) ? encodeURIComponent(o.g)
            : (o.lat != null ? o.lat + "," + o.lng : encodeURIComponent((o.name || o.n || "") + " 函館"));
   return "https://www.google.com/maps/dir/?api=1&destination=" + dest + "&travelmode=transit";
@@ -114,6 +117,7 @@ function displayName(o){ return (o && o.g) ? o.g : String((o && (o.name || o.n))
    2) g(실제 장소명)가 있으면 그 이름으로 검색
    3) 둘 다 없으면 기존 방식대로 계획 이름에서 추출 */
 function gplace(o){
+  if (o.url) return o.url;   /* 구글맵 공유 링크가 있으면 그대로 */
   var lat = o.lat, lng = o.lng;
   var real = placeName(o);
 
@@ -476,22 +480,35 @@ function drawDay(fit){
   if (fit) fitDay();
 }
 
+/* 지도에서 실제로 보이는 영역 — 위: 날짜 버튼, 아래: 일정 시트가 가리는 높이(px) */
+function mapCover(){
+  var h = $('map').clientHeight || window.innerHeight;
+  var bar = $('mapDaybar');
+  var top = bar ? bar.offsetTop + bar.offsetHeight + 6 : 62;
+  var bottom = $('sheet').classList.contains('open') ? Math.round(h * 0.72) : sheetPeekPx();
+  return { top: top, bottom: Math.max(0, Math.min(bottom, h - top - 40)) };
+}
+/* 좌표를 '보이는 영역'의 가운데에 오도록 지도 이동 */
+function centerVisible(ll, zoom){
+  var c = mapCover();
+  var pt = map.project(L.latLng(ll), zoom).add([0, (c.bottom - c.top) / 2]);
+  map.setView(map.unproject(pt, zoom), zoom, {animate:true});
+}
+
 function fitDay(){
   var d = dayById(mapDay);
   var pts = d.stops.filter(function(s){ return !s.alt; })
                    .map(function(s){ return [s.lat,s.lng]; });
   if (!pts.length) pts = d.stops.map(function(s){ return [s.lat,s.lng]; });
   if (!pts.length) return;
-  var pad = $('sheet').classList.contains('open')
-            ? Math.round(window.innerHeight * 0.72)
-            : sheetPeekPx();
+  var c = mapCover();
   if (pts.length === 1){
-    map.setView(pts[0], 12);
+    centerVisible(pts[0], 14);
     return;
   }
   map.fitBounds(L.latLngBounds(pts), {
-    paddingTopLeft:[24, 62],
-    paddingBottomRight:[24, pad + 16]
+    paddingTopLeft:[24, c.top + 8],
+    paddingBottomRight:[24, c.bottom + 16]
   });
 }
 
@@ -516,11 +533,30 @@ function selectStop(i, fromList){
   Array.prototype.forEach.call($('stopList').querySelectorAll('.stop'), function(r){
     r.classList.toggle('sel', parseInt(r.dataset.i,10) === i);
   });
+  /* 지도 핀도 선택 표시 + 맨 앞으로 */
+  dayMarkers.forEach(function(mk, j){
+    var pin = mk.getElement() && mk.getElement().querySelector('.num-pin');
+    if (pin) pin.classList.toggle('sel', j === i);
+    mk.setZIndexOffset(j === i ? 1000 : 0);
+  });
 
   if (fromList){
-    var off = $('sheet').classList.contains('open') ? 0 : 0.28;
-    map.setView([s.lat + off * 0.004, s.lng], Math.max(map.getZoom(), 13), {animate:true});
-    if (dayMarkers[i]) dayMarkers[i].openPopup();
+    centerVisible([s.lat, s.lng], Math.max(map.getZoom(), 15));
+    var m = dayMarkers[i];
+    if (m){
+      /* 팝업 자동 이동(autoPan)이 가운데 맞춤을 흐트러뜨리지 않도록 잠시 끄기 */
+      var pp = m.getPopup();
+      if (pp) pp.options.autoPan = false;
+      m.openPopup();
+      if (pp) pp.options.autoPan = true;
+      /* 보이는 영역 위쪽(날짜 버튼)에 팝업이 가려지면 팝업은 닫고 핀만 가운데에 */
+      var el = pp && pp.getElement(), c = mapCover();
+      if (el){
+        var h = $('map').clientHeight;
+        var markerY = c.top + (h - c.top - c.bottom) / 2;
+        if (markerY - 46 - el.offsetHeight < c.top) m.closePopup();
+      }
+    }
   } else {
     var row = $('stopList').querySelector(".stop[data-i='"+i+"']");
     if (row) row.scrollIntoView({block:'nearest', behavior:'smooth'});
@@ -960,7 +996,7 @@ function editStop(dayId, i){
     var ll = parseLoc(v.loc);
     if (!ll){ alert("위치를 '위도, 경도' 형식으로 넣거나 🗺️ 지도에서 골라주세요."); return false; }
     var o = isNew ? {} : d.stops[i];
-    if (o.g !== v.g) delete o.gid;
+    if (o.g !== v.g){ delete o.gid; delete o.url; }
     o.t = v.t; o.name = v.name; o.cat = v.cat;
     setOpt(o, 'alt', v.alt); setOpt(o, 'move', v.move); setOpt(o, 'note', v.note); setOpt(o, 'g', v.g);
     o.lat = ll.lat; o.lng = ll.lng;
@@ -1056,7 +1092,7 @@ function editFood(idx){
     var ll = parseLoc(v.loc);
     if (v.loc && !ll){ alert("위치를 '위도, 경도' 형식으로 넣거나 🗺️ 지도에서 골라주세요. (비워두면 지도에는 안 보여요)"); return false; }
     var o = isNew ? {} : FOOD[idx];
-    if (o.g !== v.g) delete o.gid;
+    if (o.g !== v.g){ delete o.gid; delete o.url; }
     o.n = v.n; o.c = v.c;
     setOpt(o, 'h', v.h); setOpt(o, 'm', v.m); setOpt(o, 'g', v.g);
     if (ll){ o.lat = ll.lat; o.lng = ll.lng; } else { delete o.lat; delete o.lng; }
