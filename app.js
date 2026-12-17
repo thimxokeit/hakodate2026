@@ -238,7 +238,7 @@ function renderPlan(){
   var h = "<div class='dayhead'><h2>Day " + d.id + " · " + esc(d.theme) + "</h2>" +
           "<div class='dt'>" + esc(d.date) + "</div>" +
           wxLine(d) +
-          (d.weather ? "<div class='wx'>❄️ " + esc(d.weather) + "</div>" : "") +
+          (d.weather ? "<div class='wx'>" + esc(d.weather) + "</div>" : "") +
           (d.memo ? "<div class='memo'>📝 " + esc(d.memo) + "</div>" : "") +
           "</div>";
   var LB = stopLabels(d);
