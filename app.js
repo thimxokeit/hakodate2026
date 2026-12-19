@@ -144,6 +144,7 @@ function gplace(o){
   }
   return "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(q);
 }
+function dayLabel(d){ return d.label || d.id; }
 function dayById(id){ return DAYS.filter(function(d){ return d.id===id; })[0]; }
 
 /* ---------- 접속한 날짜에 맞는 Day 고르기 ---------- */
@@ -201,7 +202,7 @@ function buildDaybar(el, current, onPick){
     b.setAttribute('role','tab');
     b.setAttribute('aria-selected', d.id===current ? "true":"false");
     var w = dayWx(d);
-    b.innerHTML = "Day " + d.id + (isToday(d) ? "<span class='todaydot'>오늘</span>" : "") +
+    b.innerHTML = "Day " + dayLabel(d) + (isToday(d) ? "<span class='todaydot'>오늘</span>" : "") +
                   "<span class='dd'>" + esc(d.date) + "</span>" +
                   (w ? "<span class='dw' title='" + (w.src === 'fc' ? "예보" : "평년값") + "'>" + esc(wxText(w)) + "</span>" : "");
     if (isToday(d)) b.classList.add('today');
@@ -235,7 +236,7 @@ var planDay = initialDayId();
 function renderPlan(){
   buildDaybar($('daybar'), planDay, function(id){ planDay=id; renderPlan(); });
   var d = dayById(planDay);
-  var h = "<div class='dayhead'><h2>Day " + d.id + " · " + esc(d.theme) + "</h2>" +
+  var h = "<div class='dayhead'><h2>Day " + dayLabel(d) + " · " + esc(d.theme) + "</h2>" +
           "<div class='dt'>" + esc(d.date) + "</div>" +
           wxLine(d) +
           (d.weather ? "<div class='wx'>" + esc(d.weather) + "</div>" : "") +
@@ -991,7 +992,7 @@ function editStop(dayId, i){
         if (!confirm("'" + s.name + "' 일정을 지울까요?")) return;
         d.stops.splice(i,1); commit(); closeModal(); } }
   ];
-  openForm(isNew ? "Day " + d.id + " 일정 추가" : "일정 수정", STOP_FIELDS, vals, function(v){
+  openForm(isNew ? "Day " + dayLabel(d) + " 일정 추가" : "일정 수정", STOP_FIELDS, vals, function(v){
     if (!v.name){ alert("일정 이름을 적어주세요."); return false; }
     var ll = parseLoc(v.loc);
     if (!ll){ alert("위치를 '위도, 경도' 형식으로 넣거나 🗺️ 지도에서 골라주세요."); return false; }
@@ -1020,10 +1021,10 @@ function editDay(dayId){
   var extra = isNew ? [] : [
     { label:"날짜 삭제", danger:true, fn:function(){
         if (DAYS.length < 2){ alert("날짜가 하나뿐이라 지울 수 없어요."); return; }
-        if (!confirm("Day " + d.id + " 전체(일정 " + d.stops.length + "개)를 지울까요?")) return;
+        if (!confirm("Day " + dayLabel(d) + " 전체(일정 " + d.stops.length + "개)를 지울까요?")) return;
         DAYS.splice(idx, 1); renumberDays(); planDay = mapDay = DAYS[0].id; commit(); closeModal(); } }
   ];
-  openForm(isNew ? "날짜 추가" : "Day " + d.id + " 정보 수정", DAY_FIELDS, d, function(v){
+  openForm(isNew ? "날짜 추가" : "Day " + dayLabel(d) + " 정보 수정", DAY_FIELDS, d, function(v){
     if (v.iso && !/^\d{4}-\d{2}-\d{2}$/.test(v.iso)){ alert("날짜는 2026-12-18 처럼 적어주세요."); return false; }
     d.theme = v.theme || "일정"; d.date = v.date; d.iso = v.iso;
     setOpt(d, 'weather', v.weather); setOpt(d, 'memo', v.memo);
